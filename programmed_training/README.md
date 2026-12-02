@@ -181,7 +181,7 @@ for project authorization, model capacity, and quota before running a recipe.
 
 ## Install
 
-The cookbook uses **`azure-ai-finetuningsessions==1.0.0b2` from [PyPI](https://pypi.org/project/azure-ai-finetuningsessions/)**.
+The cookbook uses **`azure-ai-finetuningsessions==1.0.0b3` from [PyPI](https://pypi.org/project/azure-ai-finetuningsessions/)**.
 Python imports use `azure.ai.finetuningsessions`, including the `aio` namespace.
 No local fine-tuning SDK build, sibling source checkout, or bundled SDK wheel is required.
 
@@ -223,7 +223,7 @@ python -m pip install -e '.[image]' --index-url https://pypi.org/simple --extra-
 ## Updating
 
 The cookbook pins its published SDK release in `pyproject.toml` (currently
-`azure-ai-finetuningsessions==1.0.0b2`). Reinstall the cookbook to pick up a
+`azure-ai-finetuningsessions==1.0.0b3`). Reinstall the cookbook to pick up a
 pin change; publishing a new SDK does not upgrade existing environments.
 
 ```bash

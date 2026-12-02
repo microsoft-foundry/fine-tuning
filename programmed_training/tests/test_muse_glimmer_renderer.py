@@ -676,6 +676,74 @@ def test_atem_tool_call_round_trips():
     }
 
 
+@pytest.mark.parametrize("value", ['{}', '{"name":"example"}', '[1,2]', '123', 'true', 'null', '"quoted"', ''])
+def test_atem_schema_preserves_string_parameters(value):
+    renderer = MuseGlimmerRenderer(ReversibleTokenizer())
+    call = ToolCall(function=ToolCall.FunctionBody(
+        name="graph.post", arguments=json.dumps({"body": value})))
+    rendered = renderer.render_message(
+        Message(role="assistant", content="", tool_calls=[call]),
+        RenderContext(idx=1, is_last=True),
+    )
+    tools = [{"name": "graph.post", "description": "", "parameters": {
+        "type": "object", "properties": {"body": {"type": "string"}}}}]
+
+    parsed, success = renderer.parse_response_with_tools(rendered.output[0].tokens, tools)
+
+    assert success
+    assert json.loads(parsed["tool_calls"][0].function.arguments)["body"] == value
+
+
+def test_atem_schema_keeps_native_object_array_and_numeric_arguments():
+    renderer = MuseGlimmerRenderer(ReversibleTokenizer())
+    values = {"body": {"name": "example"}, "ids": [1, 2], "count": 3, "enabled": True}
+    call = ToolCall(function=ToolCall.FunctionBody(
+        name="native.call", arguments=json.dumps(values)))
+    rendered = renderer.render_message(
+        Message(role="assistant", content="", tool_calls=[call]),
+        RenderContext(idx=1, is_last=True),
+    )
+    tools = [{"name": "native.call", "description": "", "parameters": {
+        "type": "object", "properties": {
+            "body": {"type": "object"}, "ids": {"type": "array"},
+            "count": {"type": "integer"}, "enabled": {"type": "boolean"}}}}]
+
+    parsed, success = renderer.parse_response_with_tools(rendered.output[0].tokens, tools)
+
+    assert success
+    assert json.loads(parsed["tool_calls"][0].function.arguments) == values
+
+
+def test_atem_schema_resolves_local_string_reference():
+    renderer = MuseGlimmerRenderer(ReversibleTokenizer())
+    tools = [{"name": "example", "description": "", "parameters": {
+        "properties": {"body": {"$ref": "#/$defs/text"}},
+        "$defs": {"text": {"type": "string"}},
+    }}]
+    text = (' to=example<|message|><atem:invoke name="example">'
+            '<atem:parameter name="body">{}</atem:parameter></atem:invoke><|eot|>')
+
+    parsed, success = renderer.parse_response_with_tools(renderer.tokenizer.encode(text), tools)
+
+    assert success
+    assert json.loads(parsed["tool_calls"][0].function.arguments) == {"body": "{}"}
+
+
+def test_atem_schema_rejects_invalid_integer_without_executable_call():
+    renderer = MuseGlimmerRenderer(ReversibleTokenizer())
+    tools = [{"name": "example", "description": "", "parameters": {
+        "properties": {"count": {"type": "integer"}},
+    }}]
+    text = (' to=example<|message|><atem:invoke name="example">'
+            '<atem:parameter name="count">not-a-number</atem:parameter></atem:invoke><|eot|>')
+
+    parsed, success = renderer.parse_response_with_tools(renderer.tokenizer.encode(text), tools)
+
+    assert not success
+    assert not parsed.get("tool_calls")
+    assert parsed["unparsed_tool_calls"]
+
+
 def test_tool_prefix_advertises_atem_schema_and_namespace():
     renderer = MuseGlimmerRenderer(ReversibleTokenizer())
     prefix = renderer.create_conversation_prefix_with_tools(

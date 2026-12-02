@@ -1,4 +1,7 @@
-"""Text renderer for Muse Glimmer's ATEM chat format."""
+"""Muse Glimmer ATEM format with schema-aware tool argument coercion.
+
+Schema-free parsing retains legacy JSON type inference.
+"""
 
 from __future__ import annotations
 
@@ -28,6 +31,7 @@ from programmed_training.renderers.base import (
     ensure_text,
     get_image_source,
 )
+from programmed_training.renderers.qwen3_5 import _coerce_to_schema_type, _find_tool_parameters
 from programmed_training.tokenizer_utils import Tokenizer
 
 _EOT = "<|eot|>"
@@ -88,17 +92,26 @@ def _render_atem_call(tool_call: ToolCall) -> str:
     return "\n".join(lines)
 
 
-def _parse_atem_call(raw: str) -> ToolCall | UnparsedToolCall:
+def _parse_atem_call(raw: str, tools: list[ToolSpec] | None = None) -> ToolCall | UnparsedToolCall:
     invoke = _ATEM_INVOKE_RE.search(raw)
     if invoke is None:
         return UnparsedToolCall(raw_text=raw, error="Malformed Muse Glimmer ATEM call")
     arguments: dict[str, object] = {}
+    parameters = _find_tool_parameters(tools, invoke.group("name")) if tools is not None else {}
+    raw_properties = parameters.get("properties")
+    properties = raw_properties if isinstance(raw_properties, dict) else {}
     for parameter in _ATEM_PARAMETER_RE.finditer(invoke.group("body")):
         value = parameter.group("value")
-        try:
-            parsed_value: object = json.loads(value)
-        except json.JSONDecodeError:
-            parsed_value = value
+        if tools is None:
+            try:
+                parsed_value: object = json.loads(value)
+            except json.JSONDecodeError:
+                parsed_value = value
+        else:
+            try:
+                parsed_value = _coerce_to_schema_type(value, properties.get(parameter.group("name")), parameters)
+            except ValueError as error:
+                return UnparsedToolCall(raw_text=raw, error=str(error))
         arguments[parameter.group("name")] = parsed_value
     return ToolCall(
         function=ToolCall.FunctionBody(
@@ -300,6 +313,14 @@ class MuseGlimmerRenderer(Renderer):
         return self.tokenizer.encode(f"{_START}assistant", add_special_tokens=False)
 
     def parse_response(self, response: list[int]) -> tuple[Message, bool]:
+        return self._parse_response(response, None)
+
+    def parse_response_with_tools(
+        self, response: list[int], tools: list[ToolSpec]
+    ) -> tuple[Message, bool]:
+        return self._parse_response(response, tools)
+
+    def _parse_response(self, response: list[int], tools: list[ToolSpec] | None) -> tuple[Message, bool]:
         text = self.tokenizer.decode(response)
         success = text.endswith(_EOT)
         if success:
@@ -331,7 +352,7 @@ class MuseGlimmerRenderer(Renderer):
 
         message = Message(role="assistant", content=content)
         if recipient_name != "user":
-            parsed_call = _parse_atem_call(body)
+            parsed_call = _parse_atem_call(body, tools)
             if isinstance(parsed_call, ToolCall):
                 message["tool_calls"] = [parsed_call]
             else:

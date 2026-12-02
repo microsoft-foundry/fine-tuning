@@ -468,12 +468,12 @@ Also preserve dataset revision/order, split, seed, and batch/group configuration
 ## Automatic engine-loss recovery
 
 > [!IMPORTANT]
-> Automatic recovery is best-effort with the pinned SDK `1.0.0b2`. It surfaces a
+> Automatic recovery is best-effort with the pinned SDK `1.0.0b3`. It surfaces a
 > polled `engine_dead` as a terminal `TrainingEngineError` even when the response
-> includes `should_retry=true`. If closing that session returns HTTP 409 with
-> `engine_dead`, the SDK raises a generic HTTP error and the cookbook stops
-> without creating a replacement session. Confirm the old session is no longer
-> active before manually starting a new run from the last usable checkpoint.
+> includes `should_retry=true`. Unlike beta2, beta3 also classifies an explicit
+> `engine_dead` response when closing the failed session, so that response does
+> not block an eligible restart. Unrelated or malformed HTTP 409 responses still
+> stop recovery rather than risk overlapping sessions.
 
 All public training recipes enable `auto_resume=True` by default, including
 SFT, RL, DPO, distillation, MCP image-tool, and visual-spatial training.
@@ -508,7 +508,8 @@ warm-start checkpoint instead. Logs distinguish these two outcomes.
   written successfully. Sequential recipe stages share the counter, while total
   replacements and attempt IDs remain monotonic for provenance.
 - **Cleanup before backoff:** failed local work is drained, resources are closed,
-  and the normal SDK session-close acknowledgement is awaited before waiting
+  and the SDK must acknowledge session close or report an allowlisted terminal
+  engine error for the failed session before the cookbook waits
   roughly 10, 20, then 40 seconds, with +/-20% jitter. Longer retry limits keep
   the base delay capped at 40 seconds. Durable checkpoint progress resets this
   backoff too; the original configured overall deadline still applies.
