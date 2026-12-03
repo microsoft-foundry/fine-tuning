@@ -16,6 +16,7 @@ Examples and reusable training loops for the **Azure AI Fine-Tuning Sessions pub
 | First end-to-end workflow check | [Quickstart](./docs/quickstart.md) | Python 3.11+, project access, model capacity, and configured run limits |
 | Teach a model from good example responses (SFT) | [Tulu3 recipe](./programmed_training/recipes/tulu3_sft/README.md), then [your own data](./docs/custom-data.md#supervised-chat-data) | Labeled conversations and a separate evaluation set |
 | Optimize a measurable task reward (RL) | [Recipe chooser](./docs/recipes.md#choose-a-path), then [custom rewards](./docs/custom-data.md#reinforcement-learning-data-and-rewards) | Prompts, a trustworthy grader, and held-out tasks |
+| Optimize semantic quality with an external judge | [BillSum LLM-as-judge](./programmed_training/recipes/llm_judge_rl/README.md) | A structured-output judge endpoint, explicit rubric, and fixed validation set |
 | Learn from preferred/rejected responses | [DPO recipe](./programmed_training/recipes/preference/dpo/README.md) | Preference pairs |
 | Distill a teacher into a student | [Distillation recipe](./programmed_training/recipes/distillation/README.md) | Compatible tokenization and capacity for two sessions |
 | Measure improvement and sample the saved model | [Evaluation and sampling](./docs/evaluation-and-sampling.md) | A completed run or a saved training checkpoint |

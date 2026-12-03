@@ -57,6 +57,7 @@ RECIPES_DIR = Path(next(iter(_recipes_pkg.__path__)))
 
 RECIPE_KINDS: dict[str, frozenset[str]] = {
     "code_rl": frozenset({"rl"}),
+    "llm_judge_rl": frozenset({"rl"}),
     "math_rl": frozenset({"rl"}),
     "mcp_image_tool": frozenset({"rl"}),
     "rl_numerics_check": frozenset({"rl"}),
@@ -332,7 +333,7 @@ def test_rl_recipes_default_to_step_evaluation(recipe: str):
         model_name="example/model",
     )
     assert cli_config.eval_strategy == "steps"
-    expected_eval_every = 0 if recipe == "rl_numerics_check" else 20
+    expected_eval_every = {"llm_judge_rl": 10, "rl_numerics_check": 0}.get(recipe, 20)
     assert cli_config.eval_every == expected_eval_every
 
 

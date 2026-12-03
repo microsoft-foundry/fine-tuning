@@ -12,6 +12,7 @@ from programmed_training.optimizers import AdamConfig
 RECIPE_LEARNING_RATES = {
     "code_rl.train_azure": {"learning_rate": 1e-5},
     "distillation.on_policy_distillation_azure": {"learning_rate": 1e-5},
+    "llm_judge_rl.train_azure": {"learning_rate": 5e-6},
     "math_rl.train_azure": {"learning_rate": 1e-5},
     "mcp_image_tool.train_azure": {"learning_rate": 5e-6, "warmup_learning_rate": 2e-4},
     "preference.dpo.train_azure": {"learning_rate": 1e-5},

@@ -335,6 +335,46 @@ def test_foundational_notebook_default_keeps_non_thinking_preference():
     assert namespace["renderer_name"] == "qwen3_8_disable_thinking"
 
 
+def test_llm_judge_examples_use_supported_non_thinking_model_and_configured_judge():
+    path = ROOT / "programmed_training/recipes/llm_judge_rl/README.md"
+    text = path.read_text(encoding="utf-8")
+    for heading in ("Low-cost smoke run", "Extended hill-climbing run"):
+        section = text.split(f"### {heading}", 1)[1]
+        command = section.split("```bash", 1)[1].split("```", 1)[0]
+        assert 'model_name="Qwen/Qwen3.8-27B"' in command
+        assert "renderer_name=qwen3_8_disable_thinking" in command
+        assert "Qwen/Qwen3-32B" not in command
+        assert "judge_endpoint=" not in command
+        assert "judge_deployment=" not in command
+    assert '$env:AZURE_OPENAI_JUDGE_ENDPOINT = "https://<judge-host>/openai/v1"' in text
+    assert "`metrics.jsonl`" in text
+    assert "`checkpoints.jsonl`" in text
+    assert "test/env/all/policy/eligibility_adjusted_reward" in text
+    assert "The judge must support strict JSON-schema structured output." in text
+    assert "Keep `/openai/v1` when it is part of the endpoint." in text
+
+
+def test_llm_judge_keeps_historical_results_separate_from_current_example():
+    text = (ROOT / "programmed_training/recipes/llm_judge_rl/README.md").read_text(
+        encoding="utf-8"
+    )
+    assert "two-stage" not in text.lower()
+    assert "## Historical results: Qwen3-32B" in text
+    assert "These results do not establish quality for the current Qwen3.8 example." in text
+    for value in (
+        "same 128 validation rows every 10 steps",
+        "0.736621",
+        "0.848242",
+        "0.827344",
+        "0.111621",
+        "Checkpoint 70",
+        "saturation and mild late-run regression",
+    ):
+        assert value in text
+    assert "official `test` and `ca_test`" in text
+    assert "one run and one judge rubric" in text
+
+
 @pytest.mark.parametrize("working_dir", [ROOT, ROOT / "notebooks", ROOT / "notebooks" / "foundational"])
 def test_foundational_import_bootstrap_supports_documented_working_dirs(monkeypatch, working_dir):
     monkeypatch.chdir(working_dir)

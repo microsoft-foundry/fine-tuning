@@ -14,6 +14,7 @@ from programmed_training import model_info
 TEXT_ENTRYPOINTS = (
     "code_rl.train_azure",
     "distillation.on_policy_distillation_azure",
+    "llm_judge_rl.train_azure",
     "math_rl.train_azure",
     "preference.dpo.train_azure",
     "rl_numerics_check.train_azure",
