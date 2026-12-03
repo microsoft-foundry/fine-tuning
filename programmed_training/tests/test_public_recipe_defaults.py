@@ -14,8 +14,10 @@ from programmed_training import model_info
 TEXT_ENTRYPOINTS = (
     "code_rl.train_azure",
     "distillation.on_policy_distillation_azure",
+    "llm_judge_rl.train_azure",
     "math_rl.train_azure",
     "preference.dpo.train_azure",
+    "rl_numerics_check.train_azure",
     "search_tool.train_azure",
     "tool_rl.train_azure",
     "tool_ner_rl.train_azure",
@@ -76,7 +78,11 @@ def test_public_text_recipe_defaults_to_qwen38(entrypoint):
     config = chz.Blueprint(module.CLIConfig).make_from_argv(
         ["project_endpoint=https://example.invalid/api/projects/test"]
     )
-    assert config.model_name == "Qwen/Qwen3.8-27B"
+    expected_model = (
+        "Qwen/Qwen3.8-27B-256K" if entrypoint == "rl_numerics_check.train_azure"
+        else "Qwen/Qwen3.8-27B"
+    )
+    assert config.model_name == expected_model
     assert config.tokenizer_name is None
     assert config.renderer_name is None
     assert model_info.get_recommended_renderer_name(config.model_name) == "qwen3_8_low_reasoning"
@@ -139,7 +145,9 @@ def test_public_vision_recipe_defaults_to_muse(entrypoint):
     assert model_info.get_model_attributes(config.model_name).is_vl
 
 
-@pytest.mark.parametrize("entrypoint", TEXT_ENTRYPOINTS + VISION_ENTRYPOINTS)
+@pytest.mark.parametrize(
+    "entrypoint", TEXT_ENTRYPOINTS + VISION_ENTRYPOINTS
+)
 def test_explicit_model_tokenizer_and_renderer_overrides_are_preserved(entrypoint):
     module = import_module(f"programmed_training.recipes.{entrypoint}")
     config = chz.Blueprint(module.CLIConfig).make_from_argv([
@@ -176,7 +184,7 @@ def test_visual_sampling_cli_default_and_override(monkeypatch, override):
 
 @pytest.mark.parametrize("entrypoint", ["train_azure", "eval_azure"])
 @pytest.mark.parametrize(
-    "checkpoint", ["session_abc/final", "session_abc/final"]
+    "checkpoint", ["session_abc/final", "loom://session_abc/weights/final"]
 )
 def test_ner_checkpoint_preserves_public_session_id(entrypoint, checkpoint):
     module = import_module(f"programmed_training.recipes.tool_ner_rl.{entrypoint}")

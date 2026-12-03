@@ -40,17 +40,19 @@ def _decode_prompt(renderer, messages):
     )
 
 
-def test_model_info_routes_muse_glimmer_to_renderer():
-    attributes = model_info.get_model_attributes("meta-models/Muse-Glimmer-30B")
+@pytest.mark.parametrize("model,context", [
+    ("meta-models/Muse-Glimmer-30B", 32_768),
+    ("meta-models/Muse-Glimmer-30B-128K", 131_072),
+])
+def test_model_info_routes_muse_glimmer_to_renderer(model, context):
+    attributes = model_info.get_model_attributes(model)
 
     assert attributes.is_vl
-    assert attributes.max_context_length == 32_768
+    assert attributes.max_context_length == context
     model_info.require_vision_language_model(
-        "meta-models/Muse-Glimmer-30B", workload="dataset='visual_spatial'"
+        model, workload="dataset='visual_spatial'"
     )
-    assert model_info.get_recommended_renderer_names(
-        "meta-models/Muse-Glimmer-30B"
-    ) == ["muse_glimmer"]
+    assert model_info.get_recommended_renderer_names(model) == ["muse_glimmer"]
 
 
 def test_model_info_rejects_text_only_model_for_vision_workload():
@@ -58,6 +60,14 @@ def test_model_info_rejects_text_only_model_for_vision_workload():
         model_info.require_vision_language_model(
             "Qwen/Qwen3-32B", workload="dataset='visual_spatial'"
         )
+
+
+def test_muse_128k_reuses_renderer_and_accepts_image_workloads():
+    model = "meta-models/Muse-Glimmer-30B-128K"
+    assert model_info.get_model_attributes(model).is_vl
+    assert model_info.get_model_context_length(model) == 131072
+    assert model_info.get_recommended_renderer_names(model) == ["muse_glimmer"]
+    model_info.require_vision_language_model(model, workload="images")
 
 
 @pytest.mark.parametrize(
@@ -282,8 +292,9 @@ def test_image_prompt_preserves_multiple_foundry_images_in_order(monkeypatch):
         ("text_and_image", True, True),
     ],
 )
+@pytest.mark.parametrize("model", ["meta-models/Muse-Glimmer-30B", "meta-models/Muse-Glimmer-30B-128K"])
 def test_mcp_tool_output_flows_from_tool_call_to_generation_prompt(
-    monkeypatch, content_kind, has_text, has_image
+    monkeypatch, content_kind, has_text, has_image, model
 ):
     Image = pytest.importorskip("PIL.Image")
     image_buffer = io.BytesIO()
@@ -335,19 +346,27 @@ def test_mcp_tool_output_flows_from_tool_call_to_generation_prompt(
             assert (height, width) == (2, 3)
             return 6
 
-    renderer = MuseGlimmerRenderer(
+    renderer = get_renderer(
+        model_info.get_recommended_renderer_names(model)[0],
         ReversibleTokenizer(),
         image_processor=ImageProcessor(),
-        current_date="2026-08-13",
     )
 
+    history = "x" * 65536 if model.endswith("-128K") else ""
     prompt = renderer.build_generation_prompt(
         [
-            Message(role="user", content="What is on screen?"),
+            Message(role="user", content=history + "What is on screen?"),
             Message(role="assistant", content="", tool_calls=[tool_call]),
             *tool_result.messages,
         ]
     )
+    prompt_length = sum(
+        chunk.expected_tokens if isinstance(chunk, ImageChunk) else len(chunk.tokens)
+        for chunk in prompt.chunks
+    )
+    assert prompt_length < model_info.get_model_context_length(model)
+    if model.endswith("-128K"):
+        assert prompt_length > 32768
 
     assert (
         ModelInputChunk(tokens=list(b"<|start|>tool fetch_image<|message|>"))
@@ -655,6 +674,111 @@ def test_atem_tool_call_round_trips():
         "city": "Seattle",
         "days": 2,
     }
+
+
+@pytest.mark.parametrize("value", ['{}', '{"name":"example"}', '[1,2]', '123', 'true', 'null', '"quoted"', ''])
+def test_atem_schema_preserves_string_parameters(value):
+    renderer = MuseGlimmerRenderer(ReversibleTokenizer())
+    call = ToolCall(function=ToolCall.FunctionBody(
+        name="graph.post", arguments=json.dumps({"body": value})))
+    rendered = renderer.render_message(
+        Message(role="assistant", content="", tool_calls=[call]),
+        RenderContext(idx=1, is_last=True),
+    )
+    tools = [{"name": "graph.post", "description": "", "parameters": {
+        "type": "object", "properties": {"body": {"type": "string"}}}}]
+
+    parsed, success = renderer.parse_response_with_tools(rendered.output[0].tokens, tools)
+
+    assert success
+    assert json.loads(parsed["tool_calls"][0].function.arguments)["body"] == value
+
+
+def test_atem_schema_keeps_native_object_array_and_numeric_arguments():
+    renderer = MuseGlimmerRenderer(ReversibleTokenizer())
+    values = {"body": {"name": "example"}, "ids": [1, 2], "count": 3, "enabled": True}
+    call = ToolCall(function=ToolCall.FunctionBody(
+        name="native.call", arguments=json.dumps(values)))
+    rendered = renderer.render_message(
+        Message(role="assistant", content="", tool_calls=[call]),
+        RenderContext(idx=1, is_last=True),
+    )
+    tools = [{"name": "native.call", "description": "", "parameters": {
+        "type": "object", "properties": {
+            "body": {"type": "object"}, "ids": {"type": "array"},
+            "count": {"type": "integer"}, "enabled": {"type": "boolean"}}}}]
+
+    parsed, success = renderer.parse_response_with_tools(rendered.output[0].tokens, tools)
+
+    assert success
+    assert json.loads(parsed["tool_calls"][0].function.arguments) == values
+
+
+@pytest.mark.parametrize(
+    "parameters", [{}, {"type": "object", "additionalProperties": True}]
+)
+def test_atem_untyped_schema_keeps_native_json_values(parameters):
+    renderer = MuseGlimmerRenderer(ReversibleTokenizer())
+    values = {"count": 2, "enabled": True, "options": {"labels": ["example"]}, "note": "plain text"}
+    call = ToolCall(function=ToolCall.FunctionBody(
+        name="example", arguments=json.dumps(values)))
+    rendered = renderer.render_message(
+        Message(role="assistant", content="", tool_calls=[call]),
+        RenderContext(idx=1, is_last=True),
+    )
+    tools = [{"name": "example", "description": "", "parameters": parameters}]
+
+    parsed, success = renderer.parse_response_with_tools(rendered.output[0].tokens, tools)
+
+    assert success
+    assert json.loads(parsed["tool_calls"][0].function.arguments) == values
+
+
+def test_atem_additional_arguments_use_their_declared_schema():
+    renderer = MuseGlimmerRenderer(ReversibleTokenizer())
+    tools = [{"name": "example", "description": "", "parameters": {
+        "type": "object",
+        "properties": {"body": {"type": "string"}},
+        "additionalProperties": {"type": "integer"},
+    }}]
+    text = (' to=example<|message|><atem:invoke name="example">'
+            '<atem:parameter name="count">2</atem:parameter>'
+            '<atem:parameter name="body">{}</atem:parameter></atem:invoke><|eot|>')
+
+    parsed, success = renderer.parse_response_with_tools(renderer.tokenizer.encode(text), tools)
+
+    assert success
+    assert json.loads(parsed["tool_calls"][0].function.arguments) == {"count": 2, "body": "{}"}
+
+
+def test_atem_schema_resolves_local_string_reference():
+    renderer = MuseGlimmerRenderer(ReversibleTokenizer())
+    tools = [{"name": "example", "description": "", "parameters": {
+        "properties": {"body": {"$ref": "#/$defs/text"}},
+        "$defs": {"text": {"type": "string"}},
+    }}]
+    text = (' to=example<|message|><atem:invoke name="example">'
+            '<atem:parameter name="body">{}</atem:parameter></atem:invoke><|eot|>')
+
+    parsed, success = renderer.parse_response_with_tools(renderer.tokenizer.encode(text), tools)
+
+    assert success
+    assert json.loads(parsed["tool_calls"][0].function.arguments) == {"body": "{}"}
+
+
+def test_atem_schema_rejects_invalid_integer_without_executable_call():
+    renderer = MuseGlimmerRenderer(ReversibleTokenizer())
+    tools = [{"name": "example", "description": "", "parameters": {
+        "properties": {"count": {"type": "integer"}},
+    }}]
+    text = (' to=example<|message|><atem:invoke name="example">'
+            '<atem:parameter name="count">not-a-number</atem:parameter></atem:invoke><|eot|>')
+
+    parsed, success = renderer.parse_response_with_tools(renderer.tokenizer.encode(text), tools)
+
+    assert not success
+    assert not parsed.get("tool_calls")
+    assert parsed["unparsed_tool_calls"]
 
 
 def test_tool_prefix_advertises_atem_schema_and_namespace():
