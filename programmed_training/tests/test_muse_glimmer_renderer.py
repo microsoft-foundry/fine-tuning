@@ -714,6 +714,43 @@ def test_atem_schema_keeps_native_object_array_and_numeric_arguments():
     assert json.loads(parsed["tool_calls"][0].function.arguments) == values
 
 
+@pytest.mark.parametrize(
+    "parameters", [{}, {"type": "object", "additionalProperties": True}]
+)
+def test_atem_untyped_schema_keeps_native_json_values(parameters):
+    renderer = MuseGlimmerRenderer(ReversibleTokenizer())
+    values = {"count": 2, "enabled": True, "options": {"labels": ["example"]}, "note": "plain text"}
+    call = ToolCall(function=ToolCall.FunctionBody(
+        name="example", arguments=json.dumps(values)))
+    rendered = renderer.render_message(
+        Message(role="assistant", content="", tool_calls=[call]),
+        RenderContext(idx=1, is_last=True),
+    )
+    tools = [{"name": "example", "description": "", "parameters": parameters}]
+
+    parsed, success = renderer.parse_response_with_tools(rendered.output[0].tokens, tools)
+
+    assert success
+    assert json.loads(parsed["tool_calls"][0].function.arguments) == values
+
+
+def test_atem_additional_arguments_use_their_declared_schema():
+    renderer = MuseGlimmerRenderer(ReversibleTokenizer())
+    tools = [{"name": "example", "description": "", "parameters": {
+        "type": "object",
+        "properties": {"body": {"type": "string"}},
+        "additionalProperties": {"type": "integer"},
+    }}]
+    text = (' to=example<|message|><atem:invoke name="example">'
+            '<atem:parameter name="count">2</atem:parameter>'
+            '<atem:parameter name="body">{}</atem:parameter></atem:invoke><|eot|>')
+
+    parsed, success = renderer.parse_response_with_tools(renderer.tokenizer.encode(text), tools)
+
+    assert success
+    assert json.loads(parsed["tool_calls"][0].function.arguments) == {"count": 2, "body": "{}"}
+
+
 def test_atem_schema_resolves_local_string_reference():
     renderer = MuseGlimmerRenderer(ReversibleTokenizer())
     tools = [{"name": "example", "description": "", "parameters": {

@@ -6,9 +6,9 @@ Each prompt is appended with "Write your answer in `\boxed{}` format." The gradi
 
 Grading uses a disposable **lightweight isolated interpreter**, launched by the
 absolute grader file rather than multiprocessing's replay of the training
-entrypoint. It imports the grader, not the Azure/Torch/datasets/Kimi training
+entrypoint. It imports the grader, not the Azure/Torch/datasets training
 graph. The **10-second expression wall budget** remains the default in
-`MathEnv`, `safe_grade`, and the RLE server. A separate **30-second initialization
+`MathEnv` and `safe_grade`. A separate **30-second initialization
 deadline** covers interpreter/import/callable setup; initialization failure is
 an error, not a wrong answer. Explicit fractional per-environment timeouts are
 supported and begin only after the worker is ready.
@@ -30,7 +30,7 @@ rollout does not free its grading slot until the underlying thread has finished
 subprocess cleanup; run-scope exit drains admitted work and joins its threads,
 including on cancellation. The thread supervises a killable process; SymPy
 itself never runs as an unkillable thread job. Direct `check_answer` and
-synchronous RLE `safe_grade` calls remain supported. Timeout cleanup terminates
+synchronous `safe_grade` calls remain supported. Timeout cleanup terminates
 and reaps the worker with two bounded
 one-second waits (terminate, then kill if necessary). Only expression timeout
 is scored incorrect; startup, grader, serialization, and IPC errors propagate.

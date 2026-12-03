@@ -485,7 +485,7 @@ in sync, async, and streaming modes, including its real multiturn tool workflow.
 > [!IMPORTANT]
 > This is **client-side checkpoint restart**, not backend failover. The launcher
 > must stay alive; each replacement gets a new session ID and separate metrics.
-> It does not provide durable session continuity for RLE/LIME or exactly-once
+> It does not provide durable session continuity or exactly-once
 > execution of external tool side effects.
 
 When the primary session reports an allowlisted SDK error, the cookbook stops

@@ -12,7 +12,7 @@ def worker_identity():
         "training_modules": [
             name for name in sys.modules
             if name == "torch" or name == "datasets" or name.startswith("azure.")
-            or name.endswith("train_azure") or "kimi_megatron" in name
+            or name.endswith("train_azure")
         ],
     }
 

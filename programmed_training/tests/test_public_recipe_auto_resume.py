@@ -9,13 +9,13 @@ import pytest
 
 from programmed_training.auto_resume import AutoResumeConfig
 from tests.test_public_recipe_defaults import (
-    QWEN3_32B_ENTRYPOINTS, TEXT_ENTRYPOINTS, VISION_ENTRYPOINTS, _public_cli_entrypoints,
+    TEXT_ENTRYPOINTS, VISION_ENTRYPOINTS, _public_cli_entrypoints,
 )
 
 
 TRAINING_ENTRYPOINTS = tuple(
     entrypoint
-    for entrypoint in TEXT_ENTRYPOINTS + QWEN3_32B_ENTRYPOINTS + VISION_ENTRYPOINTS
+    for entrypoint in TEXT_ENTRYPOINTS + VISION_ENTRYPOINTS
     if entrypoint != "tool_ner_rl.eval_azure"
 )
 

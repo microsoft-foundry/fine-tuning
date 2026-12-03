@@ -1,6 +1,6 @@
 """Muse Glimmer ATEM format with schema-aware tool argument coercion.
 
-Schema-free parsing retains legacy JSON type inference.
+Arguments without a schema retain legacy JSON type inference.
 """
 
 from __future__ import annotations
@@ -101,18 +101,14 @@ def _parse_atem_call(raw: str, tools: list[ToolSpec] | None = None) -> ToolCall 
     raw_properties = parameters.get("properties")
     properties = raw_properties if isinstance(raw_properties, dict) else {}
     for parameter in _ATEM_PARAMETER_RE.finditer(invoke.group("body")):
-        value = parameter.group("value")
-        if tools is None:
-            try:
-                parsed_value: object = json.loads(value)
-            except json.JSONDecodeError:
-                parsed_value = value
-        else:
-            try:
-                parsed_value = _coerce_to_schema_type(value, properties.get(parameter.group("name")), parameters)
-            except ValueError as error:
-                return UnparsedToolCall(raw_text=raw, error=str(error))
-        arguments[parameter.group("name")] = parsed_value
+        name = parameter.group("name")
+        schema = properties.get(name, parameters.get("additionalProperties"))
+        try:
+            arguments[name] = _coerce_to_schema_type(
+                parameter.group("value"), schema if isinstance(schema, dict) else {}, parameters
+            )
+        except ValueError as error:
+            return UnparsedToolCall(raw_text=raw, error=str(error))
     return ToolCall(
         function=ToolCall.FunctionBody(
             name=invoke.group("name"),

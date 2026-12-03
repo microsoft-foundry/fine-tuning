@@ -1,4 +1,4 @@
-"""Nemotron-3 Ultra text rendering, adapted to the private preview cookbook.
+"""Nemotron-3 Ultra text rendering, adapted for Programmed Training.
 
 Source: thinking-machines-lab/tinker-cookbook, renderers/nemotron3.py
 at ad3b5c541cd383b05d1c301e8ccc2d9cc0c5f774.

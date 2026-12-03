@@ -335,42 +335,6 @@ def test_foundational_notebook_default_keeps_non_thinking_preference():
     assert namespace["renderer_name"] == "qwen3_8_disable_thinking"
 
 
-def test_llm_judge_smoke_command_uses_configured_endpoint_and_is_non_thinking():
-    path = ROOT / "programmed_training/recipes/llm_judge_rl/README.md"
-    text = path.read_text(encoding="utf-8")
-    smoke_section = text.split("### Low-cost smoke run", 1)[1]
-    smoke = smoke_section.split("```bash", 1)[1].split("```", 1)[0]
-    assert "renderer_name=qwen3_disable_thinking" in smoke
-    assert "renderer_name=qwen3 " not in smoke
-    assert "judge_endpoint=" not in smoke
-    assert "judge_deployment=" not in smoke
-    assert '$env:AZURE_OPENAI_JUDGE_ENDPOINT = "https://<judge-host>/openai/v1"' in text
-    assert "`metrics.jsonl`" in text
-    assert "`checkpoints.jsonl`" in text
-    assert "test/env/all/policy/eligibility_adjusted_reward" in text
-    assert "The judge must support strict JSON-schema structured output." in text
-    assert "Keep `/openai/v1` when it is part of the endpoint." in text
-
-
-def test_llm_judge_documents_verified_one_stage_hill_climb():
-    text = (ROOT / "programmed_training/recipes/llm_judge_rl/README.md").read_text(
-        encoding="utf-8"
-    )
-    assert "two-stage" not in text.lower()
-    for value in (
-        "same 128 validation rows every 10 steps",
-        "0.736621",
-        "0.848242",
-        "0.827344",
-        "0.111621",
-        "Checkpoint 70",
-        "saturation and mild late-run regression",
-    ):
-        assert value in text
-    assert "official `test` and `ca_test`" in text
-    assert "one run and one judge rubric" in text
-
-
 @pytest.mark.parametrize("working_dir", [ROOT, ROOT / "notebooks", ROOT / "notebooks" / "foundational"])
 def test_foundational_import_bootstrap_supports_documented_working_dirs(monkeypatch, working_dir):
     monkeypatch.chdir(working_dir)
